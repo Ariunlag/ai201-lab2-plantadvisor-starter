@@ -131,7 +131,9 @@ for tool_call in assistant_message.tool_calls:
 ```
 [your answer here]
 ```
+The loop stops when the assistant message has no tool_calls. I will detect this by checking if assistant_message.tool_calls is falsy. In that case, the LLM has produced the final answer, so I will return assistant_message.content.
 
+The loop also stops if the number of tool-calling rounds reaches MAX_TOOL_ROUNDS (i.e., after MAX_TOOL_ROUNDS iterations). In that case, I will return a user-readable fallback message explaining that the agent could not complete the request safely and suggesting the user rephrase or try again.
 ---
 
 ### Extracting the final text response
@@ -141,7 +143,7 @@ for tool_call in assistant_message.tool_calls:
 ```
 [your answer here]
 ```
-
+The final text response is stored in assistant_message.content, where assistant_message is response.choices[0].message. When assistant_message.tool_calls is empty or missing, return assistant_message.content.
 ---
 
 ## Implementation Notes
@@ -156,15 +158,21 @@ Round 1 tool call: [tool name, args]
 Round 2 tool call: [tool name, args] (if any)
 Final response: [brief description]
 ```
+Query: "How should I care for my calathea?"
+Round 1 tool call: lookup_plant({"plant_name": "calathea"})
+Round 2 tool call: get_seasonal_conditions({})
+Final response: The agent gave calathea care advice using both the plant database result and current seasonal conditions.
 
 **What happens when you ask about a plant that isn't in the database?**
 
 ```
 [describe the behavior you observed]
 ```
+When I asked about "string of pearls", the agent first called lookup_plant({"plant_name": "string of pearls"}), then tried lookup_plant({"plant_name": "senecio rowleyanus"}). Both returned not found, so the agent gave a not-found response.
 
 **One thing about the tool call API that surprised you:**
 
 ```
 [your answer here]
 ```
+The tool call arguments are returned as a JSON string, not a Python dict, so they must be parsed with json.loads before dispatching the tool.

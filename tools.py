@@ -52,11 +52,41 @@ def lookup_plant(plant_name: str) -> dict:
 
     Before writing code, complete the lookup_plant section of specs/tool-functions-spec.md.
     """
+    original_input = plant_name
+    normalized = plant_name.strip().lower()
+    if not normalized:
+        return {
+            "found": False,
+            "name": original_input,
+            "message": "Plant not found in the database. Ask the user to verify the plant name (it may be empty or only whitespace) and provide a different name.",
+        }
+
+    # 1) Direct key match
+    if normalized in _plant_db:
+        return {"found": True, "plant": _plant_db[normalized]}
+
+    # 2) Display name match
+    for plant in _plant_db.values():
+        if str(plant.get("display_name", "")).lower() == normalized:
+            return {"found": True, "plant": plant}
+
+    # 3) Scientific name match
+    for plant in _plant_db.values():
+        if str(plant.get("scientific_name", "")).lower() == normalized:
+            return {"found": True, "plant": plant}
+
+    # 4) Alias match
+    for plant in _plant_db.values():
+        aliases = plant.get("aliases", [])
+        if normalized in [str(alias).strip().lower() for alias in aliases]:
+            return {"found": True, "plant": plant}
+
     return {
         "found": False,
-        "name": plant_name,
-        "message": "Plant lookup not yet implemented. Complete Milestone 1.",
+        "name": normalized,
+        "message": "Plant not found in the database. Don't assume care information—ask the user to verify the plant name or provide a different name.",
     }
+
 
 
 def get_seasonal_conditions(season: str | None = None) -> dict:

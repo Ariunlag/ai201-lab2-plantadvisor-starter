@@ -132,4 +132,70 @@ def run_agent(user_message: str, history: list) -> str:
 
     Before writing code, complete specs/agent-loop-spec.md.
     """
-    return "🌱 Agent not yet implemented. Complete Milestone 2 to activate the Plant Advisor."
+
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+
+    # Gradio history shape depends on ChatInterface/Chatbot `type`.
+    # - type="messages": history is list[{"role": ..., "content": ...}]
+    # - default/tuples (deprecated): history is list[(user_text, bot_text)]
+    for msg in history:
+        if isinstance(msg, dict):
+            # Only forward what the API expects.
+            messages.append({"role": msg.get("role"), "content": msg.get("content")})
+        elif isinstance(msg, (list, tuple)) and len(msg) == 2:
+            user_text, bot_text = msg
+            if user_text is not None:
+                messages.append({"role": "user", "content": user_text})
+            if bot_text is not None:
+                messages.append({"role": "assistant", "content": bot_text})
+
+    messages.append({"role": "user", "content": user_message})
+
+    tool_round = 0
+    while tool_round < MAX_TOOL_ROUNDS:
+        print(f"\nLLM round {tool_round + 1}/{MAX_TOOL_ROUNDS}")
+        response = _client.chat.completions.create(
+            model=LLM_MODEL,
+            messages=messages,
+            tools=TOOL_DEFINITIONS,
+            tool_choice="auto",
+        )
+
+        assistant_message = response.choices[0].message
+
+        # Stop when the model returns a final (non-tool) answer.
+        if not getattr(assistant_message, "tool_calls", None):
+            final_text = getattr(assistant_message, "content", None)
+            return final_text if final_text else (
+                "🌱 I wasn't able to generate a response right now. Please try again."
+            )
+
+        # Tool-calling path: append assistant message first, then tool results.
+        messages.append(assistant_message)
+
+        for tool_call in assistant_message.tool_calls:
+            tool_name = tool_call.function.name
+            raw_args = tool_call.function.arguments
+
+            # Normalize possible "null" argument payloads.
+            tool_args = json.loads(raw_args) if raw_args else {}
+            if not isinstance(tool_args, dict):
+                tool_args = {}
+
+            tool_result = dispatch_tool(tool_name, tool_args)
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": tool_result,
+                }
+            )
+
+        tool_round += 1
+
+    # Safety fallback if MAX_TOOL_ROUNDS is reached.
+    return (
+        "🌿 I’m having trouble completing that request safely (too many tool rounds). "
+        "Please try rephrasing your question or asking about a specific plant."
+    )
+
